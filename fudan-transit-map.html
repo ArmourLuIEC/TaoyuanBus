@@ -21,7 +21,13 @@
   .map-tools button:disabled { opacity: .55; cursor: default; }
   .map-tools .detail { margin-left: 6px; }
   .map { position: relative; border: 1px solid #a9bdc1; border-radius: 10px; overflow: hidden; background: #e8efec; }
-  #map { display: block; width: 100%; height: auto; touch-action: none; cursor: grab; user-select: none; }
+  #map { display: block; width: 100%; height: auto; aspect-ratio: 1100 / 650; touch-action: none; cursor: grab; user-select: none; }
+  #map-panel.is-fullscreen { display: flex; flex-direction: column; width: 100%; height: 100%; background: #f2f6f5; }
+  #map-panel.is-fullscreen .map-tools { flex: none; margin: 0; padding: 8px; }
+  #map-panel.is-fullscreen .map { flex: 1; min-height: 0; border: 0; border-radius: 0; }
+  #map-panel.is-fullscreen #map { height: 100%; }
+  #map-panel.fullscreen-fallback { position: fixed; inset: 0; z-index: 10; }
+  body.map-fullscreen-fallback { overflow: hidden; }
   #map:focus-visible { outline: 3px solid #327d9f; outline-offset: -3px; }
   #map.dragging, #map.dragging a { cursor: grabbing; }
   #tiles, #lines { pointer-events: none; }
@@ -76,9 +82,13 @@
   @media (max-width: 680px) {
     main { padding: 12px; }
     .cards { grid-template-columns: 1fr; }
-    .plan-table:has(#rows-back-plans:not([hidden])) th, #rows-back-plans td { padding: 6px 3px; font-size: .82rem; }
-    #rows-back-plans .time-divider { display: none; }
-    #rows-back-plans .arrival-time { display: block; color: var(--dim); font-size: .9em; }
+    .timetable table { table-layout: fixed; }
+    .timetable th, .timetable td { padding: 6px 3px; font-size: .82rem; white-space: normal; overflow-wrap: anywhere; }
+    .timetable thead th:first-child { width: 35%; }
+    .timetable thead th:nth-child(2) { width: 14%; }
+    .timetable thead th:nth-child(5) { width: 15%; }
+    .plan-table .time-divider { display: none; }
+    .plan-table .arrival-time { display: block; color: var(--dim); font-size: .9em; }
   }
 </style>
 </head>
@@ -100,16 +110,18 @@
     <button type="button" data-filter="D" data-back-text="D · 復旦中學站搭 119" aria-pressed="false">D · 中壢分局轉 119</button>
     <button type="button" data-filter="E" data-back-text="E · 復旦中學站搭 5006" aria-pressed="false">E · 中壢總站轉 5006</button>
   </div>
+  <div id="map-panel">
   <div class="map-tools" role="group" aria-label="地圖操作">
     <button type="button" id="zoom-in" aria-label="放大地圖" aria-controls="map">＋</button>
     <button type="button" id="zoom-out" aria-label="縮小地圖" aria-controls="map">−</button>
     <button type="button" id="reset-map" aria-controls="map">重設視角</button>
+    <button type="button" id="fullscreen-map" aria-pressed="false" aria-controls="map" hidden>全畫面</button>
     <span id="map-help" class="detail">拖曳移動 · 滾輪或雙指縮放</span>
   </div>
   <div class="map">
     <svg id="map" viewBox="0 0 1100 650" tabindex="0" role="group" aria-labelledby="map-title" aria-describedby="map-help">
       <title id="map-title" data-back-text="五個回程公車方案、公共站牌及步行路段">五個去程公車方案、公共站牌及步行路段</title>
-      <rect width="1100" height="650" fill="#e8efec"/>
+      <rect id="map-background" width="1100" height="650" fill="#e8efec"/>
       <g id="map-content">
         <g id="tiles" opacity=".68" aria-hidden="true"></g>
         <g id="lines" aria-hidden="true"></g>
@@ -120,7 +132,7 @@
         <text x="7" y="0" class="map-note" text-anchor="middle">北</text>
       </g>
       <a href="https://www.openstreetmap.org/copyright">
-        <text x="1080" y="28" class="map-note" text-anchor="end">© OpenStreetMap contributors</text>
+        <text id="map-credit" x="1080" y="28" class="map-note" text-anchor="end">© OpenStreetMap contributors</text>
       </a>
       <g id="scale" transform="translate(31 608)" aria-hidden="true"></g>
     </svg>
@@ -135,6 +147,7 @@
     <div id="point-options"></div>
     <p id="point-schedule-note" class="detail">週末時間為推估；當天請查即時到站。</p>
   </dialog>
+  </div>
   <noscript>請啟用 JavaScript 查看互動地圖。</noscript>
   <div class="legend" aria-label="圖例">
     <span><i></i>公車</span><span><i class="walk"></i>步行</span>
@@ -481,13 +494,14 @@
     ['E', true, `121.22372,24.95306 121.22381,24.95326 121.22337,24.95345 121.22378,24.95425`]
   ];
 
-  const z = 14, world = 256 * 2 ** z, width = 1100, height = 650;
+  const z = 14, world = 256 * 2 ** z, baseWidth = 1100, baseHeight = 650;
+  let width = baseWidth, height = baseHeight;
   function mercator([lon, lat]) {
     const y = Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360));
     return [(lon + 180) / 360 * world, (1 - y / Math.PI) / 2 * world];
   }
   const [left, top] = mercator([121.1970, 24.9596]);
-  const scale = width / (mercator([121.264, 24.9596])[0] - left);
+  const scale = baseWidth / (mercator([121.264, 24.9596])[0] - left);
   const xy = point => mercator(point).map((n, i) => (n - [left, top][i]) * scale);
   function el(tag, attrs, parent) {
     const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
@@ -566,6 +580,10 @@
   const center = { x: width / 2, y: height / 2 };
   const zoomIn = document.querySelector('#zoom-in');
   const zoomOut = document.querySelector('#zoom-out');
+  const panel = document.querySelector('#map-panel');
+  const fullscreenButton = document.querySelector('#fullscreen-map');
+  const mapBackground = svg.querySelector('#map-background');
+  const mapCredit = svg.querySelector('#map-credit');
   const activeTiles = new Map();
   let view = { x: 0, y: 0, zoom: 1 };
   let tileFrame = 0;
@@ -630,9 +648,69 @@
     renderView();
   }
   function resetView() {
-    view = { x: 0, y: 0, zoom: 1 };
+    view = { x: center.x - baseWidth / 2, y: center.y - baseHeight / 2, zoom: 1 };
     renderView();
   }
+  function resizeMap() {
+    const box = svg.getBoundingClientRect();
+    if (!box.width || !box.height) return;
+    const ratio = panel.classList.contains('is-fullscreen') ? box.width / box.height : baseWidth / baseHeight;
+    const nextWidth = Math.max(baseWidth, baseHeight * ratio);
+    const nextHeight = Math.max(baseHeight, baseWidth / ratio);
+    if (Math.abs(nextWidth - width) < .01 && Math.abs(nextHeight - height) < .01) return;
+    view.x += (nextWidth - width) / 2;
+    view.y += (nextHeight - height) / 2;
+    width = nextWidth;
+    height = nextHeight;
+    center.x = width / 2;
+    center.y = height / 2;
+    svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+    mapBackground.setAttribute('width', width);
+    mapBackground.setAttribute('height', height);
+    mapCredit.setAttribute('x', width - 20);
+    scaleBar.setAttribute('transform', `translate(31 ${height - 42})`);
+    renderView();
+  }
+  function syncFullscreen() {
+    const fallback = panel.classList.contains('fullscreen-fallback');
+    const expanded = fallback || document.fullscreenElement === panel;
+    panel.classList.toggle('is-fullscreen', expanded);
+    fullscreenButton.textContent = expanded ? '退出全畫面' : '全畫面';
+    fullscreenButton.setAttribute('aria-pressed', String(expanded));
+    resizeMap();
+  }
+  function setFullscreenFallback(expanded) {
+    panel.classList.toggle('fullscreen-fallback', expanded);
+    document.body.classList.toggle('map-fullscreen-fallback', expanded);
+    for (const sibling of panel.parentElement.children) {
+      if (sibling !== panel) sibling.inert = expanded;
+    }
+    syncFullscreen();
+  }
+  fullscreenButton.hidden = false;
+  fullscreenButton.addEventListener('click', async () => {
+    if (panel.classList.contains('fullscreen-fallback')) {
+      setFullscreenFallback(false);
+    } else if (document.fullscreenElement === panel) {
+      await document.exitFullscreen();
+    } else if (document.fullscreenEnabled && panel.requestFullscreen) {
+      try {
+        await panel.requestFullscreen();
+      } catch {
+        setFullscreenFallback(true);
+      }
+    } else {
+      setFullscreenFallback(true);
+    }
+  });
+  document.addEventListener('fullscreenchange', syncFullscreen);
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !event.defaultPrevented && panel.classList.contains('fullscreen-fallback')) {
+      setFullscreenFallback(false);
+    }
+  });
+  const mapResize = new ResizeObserver(resizeMap);
+  mapResize.observe(svg);
   function point(event) {
     const box = svg.getBoundingClientRect();
     return { x: (event.clientX - box.left) * width / box.width, y: (event.clientY - box.top) * height / box.height };
@@ -949,7 +1027,7 @@
     }
     for (const value of [day, ...values]) {
       const cell = tr.insertCell();
-      if (id === 'back-plans' && value.includes(' → ')) {
+      if ((id === 'plans' || id === 'back-plans') && value.includes(' → ')) {
         const [depart, arrive] = value.split(' → ');
         const divider = document.createElement('span');
         const estimate = document.createElement('span');
