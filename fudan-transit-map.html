@@ -1,0 +1,1042 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>忠貞 ↔ 復旦中學｜公車路線地圖</title>
+<style>
+  :root { color-scheme: light; --ink: #162b36; --dim: #425964; --edge: #cfdbde; --a: #00766d; --b: #244dbc; --c: #af4115; --d: #a22357; --e: #4f681c; --shared: #69449b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f2f6f5; color: var(--ink); font: 16px/1.55 system-ui, "Microsoft JhengHei", sans-serif; }
+  main { max-width: 1240px; margin: auto; padding: 24px; }
+  header p { margin: 0 0 3px; color: var(--dim); }
+  h1 { margin: 0 0 4px; font-size: clamp(1.45rem, 4vw, 2.4rem); line-height: 1.2; }
+  .filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 10px; }
+  .direction-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  button { border: 1px solid #81959d; border-radius: 6px; background: #fff; color: var(--ink); font: inherit; padding: 6px 12px; cursor: pointer; }
+  button[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+  button:focus-visible, a:focus-visible { outline: 3px solid #327d9f; outline-offset: 3px; }
+  .map-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
+  .map-tools button { min-width: 36px; }
+  .map-tools button:disabled { opacity: .55; cursor: default; }
+  .map-tools .detail { margin-left: 6px; }
+  .map { position: relative; border: 1px solid #a9bdc1; border-radius: 10px; overflow: hidden; background: #e8efec; }
+  #map { display: block; width: 100%; height: auto; touch-action: none; cursor: grab; user-select: none; }
+  #map:focus-visible { outline: 3px solid #327d9f; outline-offset: -3px; }
+  #map.dragging, #map.dragging a { cursor: grabbing; }
+  #tiles, #lines { pointer-events: none; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 8px 0 16px; font-size: .85rem; color: var(--dim); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 20px; border-top: 4px solid #36515c; }
+  .legend .walk { border-top-style: dashed; }
+  .legend .shared { border-color: var(--shared); }
+  .legend .marker { width: 10px; height: 10px; border: 2px solid #36515c; border-radius: 50%; }
+  .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .cards article { padding: 12px 14px; background: white; border: 1px solid var(--edge); border-top: 4px solid var(--plan); border-radius: 7px; }
+  h2 { font-size: 1.05rem; margin: 0; }
+  .cards p { margin: 6px 0; }
+  .cards .card-routes { color: var(--dim); font-size: .85rem; font-weight: 650; overflow-wrap: anywhere; }
+  .card-routes a { white-space: nowrap; }
+  .detail, footer { font-size: .85rem; color: var(--dim); }
+  a { color: #155477; }
+  .timetables { margin-top: 24px; }
+  .timetables > h2 { font-size: 1.35rem; }
+  .timetable { margin: 14px 0; padding: 12px; background: white; border: 1px solid var(--edge); border-radius: 7px; }
+  .timetable p { margin: 4px 0 8px; }
+  .table-scroll { overflow-x: auto; border: 1px solid var(--edge); }
+  .table-scroll:focus-visible { outline: 3px solid #327d9f; outline-offset: 2px; }
+  .timetable table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; text-align: left; }
+  .timetable th, .timetable td { border-bottom: 1px solid var(--edge); padding: 6px 10px; white-space: nowrap; }
+  .timetable thead th { background: #e8efec; }
+  .timetable tbody th { border-inline-start: 4px solid var(--plan, transparent); }
+  .plan-total { display: block; color: var(--dim); font-size: .85em; font-weight: normal; }
+  .plan-table:has(#rows-back-plans:not([hidden])) { table-layout: fixed; }
+  .plan-table:has(#rows-back-plans:not([hidden])) th, #rows-back-plans td { white-space: normal; overflow-wrap: anywhere; }
+  .plan-table:has(#rows-back-plans:not([hidden])) thead th:first-child { width: 35%; }
+  .plan-table:has(#rows-back-plans:not([hidden])) thead th:nth-child(2) { width: 14%; }
+  .plan-table:has(#rows-back-plans:not([hidden])) thead th:nth-child(5) { width: 15%; }
+  footer { margin-top: 14px; }
+  svg text { font-family: system-ui, "Microsoft JhengHei", sans-serif; }
+  .map-label { fill: #162b36; font-size: 17px; font-weight: 750; stroke: #fff; stroke-width: 4px; stroke-linejoin: round; paint-order: stroke; }
+  .map-link:hover .map-label, .map-link:focus .map-label { fill: #155477; text-decoration: underline; }
+  .map-note { fill: #324d57; font-size: 13px; font-weight: 650; stroke: #fff; stroke-width: 3px; paint-order: stroke; }
+  #point-details { width: min(600px, calc(100% - 28px)); max-height: 85vh; padding: 18px; border: 1px solid #81959d; border-radius: 10px; color: var(--ink); }
+  #point-details::backdrop { background: #162b3666; }
+  .transfer-header { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+  .transfer-header h2 { font-size: 1.25rem; }
+  #point-details p { margin: 4px 0; }
+  #point-details dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; margin: 12px 0; }
+  #point-details dt { font-weight: 650; }
+  #point-details dd { margin: 0; }
+  .transfer-links { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  .transfer-option { border-top: 1px solid var(--edge); margin-top: 10px; padding-top: 8px; }
+  .transfer-option h3 { margin: 0; font-size: 1rem; }
+  .transfer-option ul { margin: 6px 0; padding-left: 1.4em; }
+  [hidden] { display: none !important; }
+  @media (max-width: 680px) {
+    main { padding: 12px; }
+    .cards { grid-template-columns: 1fr; }
+    .plan-table:has(#rows-back-plans:not([hidden])) th, #rows-back-plans td { padding: 6px 3px; font-size: .82rem; }
+    #rows-back-plans .time-divider { display: none; }
+    #rows-back-plans .arrival-time { display: block; color: var(--dim); font-size: .9em; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 data-back-text="復旦中學 → 忠貞">忠貞 → 復旦中學</h1>
+    <p><a href="#timetables">首末班與班距</a></p>
+  </header>
+  <div class="direction-controls" role="group" aria-label="搭乘方向">
+    <button type="button" data-trip="out" aria-pressed="true">去程｜到復旦</button>
+    <button type="button" data-trip="back" aria-pressed="false">回程｜回忠貞</button>
+  </div>
+  <div class="filters" role="group" aria-label="顯示方案">
+    <button type="button" data-filter="all" aria-pressed="true">全部方案</button>
+    <button type="button" data-filter="A" data-back-text="A · L211 直達" aria-pressed="false">A · L210 直達</button>
+    <button type="button" data-filter="B" data-back-text="B · SL B 線轉 112S" aria-pressed="false">B · 健行科大轉 SL A 線</button>
+    <button type="button" data-filter="C" data-back-text="C · 平安新村多線接駁" aria-pressed="false">C · 中壢分局多線接駁</button>
+    <button type="button" data-filter="D" data-back-text="D · 復旦中學站搭 119" aria-pressed="false">D · 中壢分局轉 119</button>
+    <button type="button" data-filter="E" data-back-text="E · 復旦中學站搭 5006" aria-pressed="false">E · 中壢總站轉 5006</button>
+  </div>
+  <div class="map-tools" role="group" aria-label="地圖操作">
+    <button type="button" id="zoom-in" aria-label="放大地圖" aria-controls="map">＋</button>
+    <button type="button" id="zoom-out" aria-label="縮小地圖" aria-controls="map">−</button>
+    <button type="button" id="reset-map" aria-controls="map">重設視角</button>
+    <span id="map-help" class="detail">拖曳移動 · 滾輪或雙指縮放</span>
+  </div>
+  <div class="map">
+    <svg id="map" viewBox="0 0 1100 650" tabindex="0" role="group" aria-labelledby="map-title" aria-describedby="map-help">
+      <title id="map-title" data-back-text="五個回程公車方案、公共站牌及步行路段">五個去程公車方案、公共站牌及步行路段</title>
+      <rect width="1100" height="650" fill="#e8efec"/>
+      <g id="map-content">
+        <g id="tiles" opacity=".68" aria-hidden="true"></g>
+        <g id="lines" aria-hidden="true"></g>
+        <g id="pins"></g>
+      </g>
+      <g transform="translate(35 31)" aria-hidden="true">
+        <path d="M0 24 7 5 14 24 7 20Z" fill="#324d57"/>
+        <text x="7" y="0" class="map-note" text-anchor="middle">北</text>
+      </g>
+      <a href="https://www.openstreetmap.org/copyright">
+        <text x="1080" y="28" class="map-note" text-anchor="end">© OpenStreetMap contributors</text>
+      </a>
+      <g id="scale" transform="translate(31 608)" aria-hidden="true"></g>
+    </svg>
+  </div>
+  <dialog id="point-details" aria-labelledby="point-title">
+    <div class="transfer-header">
+      <div><p id="point-direction" class="detail"></p><h2 id="point-title"></h2></div>
+      <form method="dialog"><button type="submit" autofocus>關閉</button></form>
+    </div>
+    <dl id="point-facts"></dl>
+    <div id="point-links" class="transfer-links"></div>
+    <div id="point-options"></div>
+    <p id="point-schedule-note" class="detail">週末時間為推估；當天請查即時到站。</p>
+  </dialog>
+  <noscript>請啟用 JavaScript 查看互動地圖。</noscript>
+  <div class="legend" aria-label="圖例">
+    <span><i></i>公車</span><span><i class="walk"></i>步行</span>
+    <span id="shared-key"><i class="shared"></i>共用路段</span>
+    <span><i class="marker"></i>點標記看詳情</span>
+  </div>
+  <section class="cards" data-direction="out" aria-label="五個去程方案">
+    <article data-plan="A" style="--plan: var(--a)">
+      <h2>A · L210 直達</h2>
+      <p>忠貞中正社區／忠貞市場 → 復興親子公園 → 步行約 300 公尺到校。</p>
+      <div class="detail"><a href="https://ebus.tycg.gov.tw/ibusWeb/route/?routeIds=LHY67201">L210 即時到站</a></div>
+    </article>
+    <article data-plan="B" style="--plan: var(--b)">
+      <h2>B · 健行科大轉 SL A 線</h2>
+      <p>忠貞搭 112N → 健行科大轉 SL A 線 → 平興國中 → 步行約 750 公尺到校。</p>
+      <div class="detail"><a href="https://ebus.tycg.gov.tw/ibusWeb/route/?routeIds=LHY201%2CLHY202">SL 即時到站</a></div>
+    </article>
+    <article data-plan="C" style="--plan: var(--c)">
+      <h2>C · 中壢分局多線接駁</h2>
+      <p>忠貞搭 112N → 中壢分局轉車 → 平安新村 → 步行約 1.2 公里到校。</p>
+      <div class="detail">地圖以 5624 為例。</div>
+    </article>
+    <article data-plan="D" style="--plan: var(--d)">
+      <h2>D · 中壢分局轉 119</h2>
+      <p>忠貞搭 112N → 中壢分局轉 119 → 復旦中學站 → 步行約 160 公尺到校。</p>
+      <div class="detail">僅平日兩班 · <a href="https://ebus.tycg.gov.tw/ibusWeb/route/?routeIds=LHY33801">119 即時到站</a></div>
+    </article>
+    <article data-plan="E" style="--plan: var(--e)">
+      <h2>E · 中壢總站轉 5006</h2>
+      <p>忠貞搭 112N → 中壢總站轉 5006 → 復旦中學站 → 步行約 160 公尺到校。</p>
+      <div class="detail">每日三班 · <a href="https://ebus.tycg.gov.tw/ibusWeb/route/?routeIds=LHY50061">5006 即時到站</a></div>
+    </article>
+  </section>
+  <section class="cards" data-direction="back" aria-label="五個回程方案" hidden>
+    <article data-plan="A" style="--plan: var(--a)">
+      <h2>A · L211 直達</h2>
+      <p>步行約 360 公尺 → 復興親子公園（公園旁）搭 L211 → 忠貞中正社區／忠貞市場。</p>
+      <div class="detail"><a href="https://ebus.tycg.gov.tw/ibusWeb/route/?routeIds=LHY67101">L211 即時到站</a></div>
+    </article>
+    <article data-plan="B" style="--plan: var(--b)">
+      <h2>B · SL B 線轉 112S</h2>
+      <p>步行約 620 公尺 → 環南育達路口搭 SL B 線 → 健行科大同站轉 112S → 忠貞。</p>
+      <div class="detail"><a href="https://ebus.tycg.gov.tw/ibusWeb/route/?routeIds=LHY201%2CLHY202">SL 即時到站</a></div>
+    </article>
+    <article data-plan="C" style="--plan: var(--c)">
+      <h2>C · 平安新村多線接駁</h2>
+      <p>步行約 1.15 公里 → 平安新村搭往中壢的公車 → 中壢分局轉 112S → 忠貞。</p>
+      <div class="detail">地圖以 5624 為例。</div>
+    </article>
+    <article data-plan="D" style="--plan: var(--d)">
+      <h2>D · 復旦中學站搭 119</h2>
+      <p>步行約 160 公尺 → 復旦中學站搭 119（經聯新醫院）→ 中壢分局轉 112S → 忠貞。</p>
+      <div class="detail">僅平日兩班 · <a href="https://ebus.tycg.gov.tw/ibusWeb/route/?routeIds=LHY33801">119 即時到站</a></div>
+    </article>
+    <article data-plan="E" style="--plan: var(--e)">
+      <h2>E · 復旦中學站搭 5006</h2>
+      <p>步行約 76 公尺 → 復旦中學站（119 號側）搭 5006 → 中壢總站 → 步行約 170 公尺轉 112S 到忠貞。</p>
+      <div class="detail">每日三班 · <a href="https://ebus.tycg.gov.tw/ibusWeb/route/?routeIds=LHY50061">5006 即時到站</a></div>
+    </article>
+  </section>
+  <section class="timetables" id="timetables" aria-labelledby="timetable-title">
+    <h2 id="timetable-title">首班、末班與平均班距</h2>
+    <section class="timetable" aria-labelledby="schedule-plans">
+      <h2 id="schedule-plans" data-back-text="各方案可回忠貞的班次">各方案可到校的班次</h2>
+      <p class="detail">各日別依平均總時間排序。含車程、轉乘與校端步行，不含首段候車或住家步行。</p>
+      <p class="detail" data-direction="out">轉乘預留 5 分鐘；D、E 取接得上的最晚一班 112N。</p>
+      <p class="detail" data-direction="back" hidden>轉乘預留 5 分鐘；首末班為站牌上車時間。</p>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="各方案首末班與平均班距">
+        <table class="plan-table">
+          <thead><tr><th scope="col">方案／上車站</th><th scope="col">日別</th><th scope="col" data-back-text="首班 → 抵達">首班上車 → 預估到校</th><th scope="col" data-back-text="末班 → 抵達">末班上車 → 預估到校</th><th scope="col">平均班距</th></tr></thead>
+          <tbody id="rows-plans" data-direction="out"></tbody>
+          <tbody id="rows-back-plans" data-direction="back" hidden></tbody>
+        </table>
+      </div>
+    </section>
+    <section class="timetable" data-plan="BCDE" aria-labelledby="schedule-legs">
+      <h2 id="schedule-legs">各轉乘方案的單段公車班距</h2>
+      <p class="detail">多線接駁合計；同分鐘的班次算一班。</p>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="各段公車首末班與平均班距">
+        <table>
+          <thead><tr><th scope="col">路線／上車站</th><th scope="col">日別</th><th scope="col">首班</th><th scope="col">末班</th><th scope="col">平均班距</th></tr></thead>
+          <tbody id="rows-legs" data-direction="out"></tbody>
+          <tbody id="rows-back-legs" data-direction="back" hidden></tbody>
+        </table>
+      </div>
+    </section>
+    <p class="detail">平日依 2026/12/09 班表；週末為推估。到校時間含下車後步行。<a href="https://ebus.tycg.gov.tw/ibusWeb/">即時公車動態</a></p>
+  </section>
+  <footer>
+    站牌及路線：<a href="https://ebus.tycg.gov.tw/ibusWeb/">桃園市公車動態</a>。底圖與步行估算：<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>。
+  </footer>
+</main>
+<script>
+(() => {
+  const svg = document.querySelector('#map');
+  const content = svg.querySelector('#map-content');
+  const tiles = svg.querySelector('#tiles');
+  const lines = svg.querySelector('#lines');
+  const pins = svg.querySelector('#pins');
+  const colors = { A: '#00766d', B: '#244dbc', C: '#af4115', D: '#a22357', E: '#4f681c', shared: '#69449b' };
+  const stations = {
+    community: [121.254552, 24.926174], market: [121.255678, 24.928731],
+    zhongzhen: [121.253577, 24.930218], park: [121.204810, 24.949920],
+    ch1: [121.227885, 24.947296], ch2: [121.228809, 24.946724],
+    police1: [121.222085, 24.953671], police2: [121.222187, 24.954379],
+    terminal1: [121.224161, 24.953365], terminal2: [121.2237145, 24.9530553],
+    junior: [121.206716, 24.949889], village: [121.210402, 24.947398],
+    schoolBus: [121.203410, 24.9484775], school: [121.202845, 24.948599],
+    parkBack: [121.204802, 24.950043], yuda: [121.206579, 24.95208], chBack: [121.227943, 24.947115],
+    villageBack: [121.210631, 24.947333], schoolBusBack: [121.20338, 24.94836],
+    southTerminal: [121.223778, 24.954254], zhongzhenBack: [121.253968, 24.930325]
+  };
+  const policeRoutes = [
+    ['301', 'LHY35501,LHY35502'], ['301A', 'LHY35511,LHY35512'],
+    ['5623', 'LHY56231,LHY56232'], ['5623A', 'LHY562311,LHY562312'],
+    ['5624', 'LHY56241,LHY56242'], ['5651', 'LHY56511,LHY56512'],
+    ['5651A', 'LHY565111,LHY565112'], ['5654', 'LHY56541,LHY56542']
+  ];
+  const northBus = [['112N', 'LHY1121']];
+  const southBus = [['112S', 'LHY32601']];
+  const l210Bus = [['L210', 'LHY67201']], l211Bus = [['L211', 'LHY67101']];
+  const slBus = [['SL', 'LHY201,LHY202']], localBus = [['119', 'LHY33801']], schoolBus = [['5006', 'LHY50061']];
+  const routePage = id => 'https://ebus.tycg.gov.tw/ibusWeb/route/?routeIds=' + encodeURIComponent(id);
+  const cardRoutes = {
+    out: { A: [l210Bus], B: [northBus, [['SL A 線', slBus[0][1]]]], C: [northBus, policeRoutes], D: [northBus, localBus], E: [northBus, schoolBus] },
+    back: { A: [l211Bus], B: [[['SL B 線', slBus[0][1]]], southBus], C: [policeRoutes, southBus], D: [localBus, southBus], E: [schoolBus, southBus] }
+  };
+  for (const section of document.querySelectorAll('.cards[data-direction]')) {
+    for (const card of section.querySelectorAll('article[data-plan]')) {
+      const legs = cardRoutes[section.dataset.direction][card.dataset.plan];
+      const line = document.createElement('p');
+      line.className = 'card-routes';
+      line.append('路線：');
+      legs.forEach((leg, i) => {
+        if (i) line.append(' → ');
+        if (leg.length > 1) line.append('（');
+        leg.forEach(([code, id], j) => {
+          if (j) line.append('、');
+          pointLink(line, code, routePage(id)).setAttribute('aria-label', `${code} 即時到站`);
+        });
+        if (leg.length > 1) line.append(' 擇一）');
+      });
+      card.querySelector('h2').after(line);
+    }
+  }
+  const transferInfo = {
+    out: {
+      ch1: {
+        board: 'ch2', from: '112N｜龍岡路二段 11 號', to: '龍岡路二段 51 號',
+        walk: '約 110 公尺，約 2 分鐘',
+        options: [['B', 'SL 南環 A 線', '下一站是「健行路」，在「平興國中」下車。', 'sl-a', slBus]]
+      },
+      police1: {
+        board: 'police2', from: '112N｜延平路 623 號附近', to: '延平路 608 號',
+        walk: '約 76 公尺，約 1 分鐘',
+        options: [
+          ['C', '八條接駁路線', '搭往楊梅、湖口、高榮或新屋方向；下一站是「中壢家商」，在「平安新村」下車。', 'police-out', policeRoutes],
+          ['D', '119｜少走路', '往聯新國際醫院，復旦中學下車。', '119-out', localBus]
+        ]
+      },
+      terminal1: {
+        board: 'terminal2', from: '112N 終點｜中壢客運中壢總站', to: '5006 中壢總站｜中和路 225 號',
+        walk: '約 83 公尺，約 1 分鐘',
+        options: [['E', '5006｜少走路', '往高山下方向，在第一個「復旦中學」站下車。', '5006-out', schoolBus]]
+      }
+    },
+    back: {
+      chBack: {
+        board: 'chBack', from: 'SL B 線｜龍岡路二段 10 號', to: '原站牌轉搭 112S',
+        walk: '同一站牌，不用換站位',
+        options: [['B', '112S 南線', '經龍岡國小往忠貞方向，在「忠貞」下車。', 'university-back', southBus]]
+      },
+      police1: {
+        board: 'police2', from: '多線接駁或 119｜延平路 623 號附近', to: '延平路 608 號',
+        walk: '約 76 公尺，約 1 分鐘',
+        options: [['CD', '112S 南線', '往忠貞方向；下一站是「中北路口」，在「忠貞」下車。', 'police-back', southBus]]
+      },
+      terminal2: {
+        board: 'southTerminal', from: '5006 中壢總站｜中和路 225 號', to: '112S 中壢公車站｜復興路 161 號',
+        walk: '約 170 公尺，約 2–3 分鐘',
+        options: [['E', '112S 南線', '從中壢公車站發車，下一站是「中壢分局」，在「忠貞」下車。', 'terminal-back', southBus]]
+      }
+    }
+  };
+  const pointInfo = {
+    out: {
+      community: { kind: '上車站', place: '中山路 96 巷旁廣場', options: [
+        ['A', 'L210 東勢紅線', '搭經忠貞市場、龍岡圓環的班車，在「復興親子公園」下車。', 'l210-community', l210Bus]
+      ] },
+      market: { kind: '上車站', place: '忠貞路，與「忠貞」站不同', options: [
+        ['A', 'L210 東勢紅線', '往龍岡圓環方向，在「復興親子公園」下車。', 'l210-market', l210Bus]
+      ] },
+      zhongzhen: { kind: '上車站', place: '龍東路，112N 站位', options: [
+        ['BCDE', '112N 北線', '下一站：貿易七村。', '112n-out', northBus]
+      ] },
+      park: { kind: '下車站', place: '復旦路，親子公園對面', walk: ['到校約 300 公尺', 'park', 'school'], options: [
+        ['A', 'L210 東勢紅線', '回程 L211 在公園旁上車。', null, l210Bus]
+      ] },
+      junior: { kind: '下車站', place: '環南路，「平興國中」站', walk: ['到校約 750 公尺', 'junior', 'school'], options: [
+        ['B', 'SL 南環 A 線', '回程 SL B 線在環南育達路口上車。', null, slBus]
+      ] },
+      village: { kind: '下車站', place: '延平路二段 168 號附近', walk: ['到校約 1.2 公里', 'village', 'school'], options: [
+        ['C', '八條接駁路線', '回程搭往中壢方向。', null, policeRoutes]
+      ] },
+      schoolBus: { kind: '下車站', place: '復旦路二段 122 號附近', walk: ['到校約 160 公尺', 'schoolBus', 'school'], options: [
+        ['D', '119', '', null, localBus],
+        ['E', '5006', '從中壢出發時，在第一個「復旦中學」站下車。', null, schoolBus]
+      ] }
+    },
+    back: {
+      community: { kind: '下車站', place: '中山路 96 巷旁廣場', options: [
+        ['A', 'L211 東勢藍線', '下一站：忠貞市場。', null, l211Bus]
+      ] },
+      market: { kind: '下車站', place: '忠貞路', options: [
+        ['A', 'L211 東勢藍線', '', null, l211Bus]
+      ] },
+      zhongzhenBack: { kind: '下車站', place: '龍東路，112S 站位', options: [
+        ['BCDE', '112S 南線', '此站不是忠貞市場。', null, southBus]
+      ] },
+      parkBack: { kind: '上車站', place: '復旦路，親子公園旁', walk: ['從學校約 360 公尺', 'school', 'parkBack'], options: [
+        ['A', 'L211 東勢藍線', '搭經聯新國際醫院的班車，到「忠貞中正社區」或「忠貞市場」下車。', 'l211-park', l211Bus]
+      ] },
+      yuda: { kind: '上車站', place: '環南路 212 號附近', walk: ['從學校約 620 公尺', 'school', 'yuda'], options: [
+        ['B', 'SL 南環 B 線', '往帝國大廈、平鎮高中方向，在「健行科技大學」同站轉搭 112S。', 'sl-b', slBus]
+      ] },
+      villageBack: { kind: '上車站', place: '延平路二段 187、189 號前', walk: ['從學校約 1.15 公里', 'school', 'villageBack'], options: [
+        ['C', '八條接駁路線', '搭往中壢方向；下一站是「水利會」，到「中壢分局」轉搭 112S。', 'village-back', policeRoutes]
+      ] },
+      schoolBus: { kind: '上車站', place: '復旦路二段 122 號附近', walk: ['從學校約 160 公尺', 'school', 'schoolBus'], options: [
+        ['D', '119', '搭過聯新國際醫院，到「中壢分局」下車轉搭 112S。', '119-back', localBus]
+      ] },
+      schoolBusBack: { kind: '上車站', place: '復旦路二段 119 號', walk: ['從學校約 76 公尺', 'school', 'schoolBusBack'], options: [
+        ['E', '5006', '搭往中壢總站方向；到中壢再走去復興路 161 號搭 112S。', '5006-back', schoolBus]
+      ] }
+    }
+  };
+  for (const [trip, stops] of Object.entries(pointInfo)) {
+    const outbound = trip === 'out';
+    stops.school = {
+      kind: outbound ? '目的地' : '回程起點',
+      place: '桃園市平鎮區復旦路二段 122 號',
+      options: Object.entries(stops)
+        .filter(([, stop]) => stop.walk && stop.kind === (outbound ? '下車站' : '上車站'))
+        .flatMap(([, stop]) => stop.options.map(([plans, title]) => [plans, title, stop.walk[0], null, [], stop.walk.slice(1)]))
+    };
+  }
+  const mapCoords = p => stations[p].slice().reverse().join(',');
+  const mapUrl = p => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(mapCoords(p));
+  const parse = text => text.trim().split(/\s+/).map(pair => pair.split(',').map(Number));
+  const segments = [
+    ['A', false, `121.25428,24.92630 121.25606,24.92594 121.25638,24.92700 121.25648,24.92748 121.25711,24.92858
+      121.25604,24.92908 121.25557,24.92825 121.25659,24.92776 121.25634,24.92700 121.25603,24.92597
+      121.25427,24.92634 121.25343,24.92660 121.25251,24.92664 121.25150,24.92645 121.25161,24.92586 121.25000,24.92561
+      121.25009,24.92534 121.24768,24.92439 121.24677,24.92425 121.24659,24.92398 121.24494,24.92473 121.24434,24.92539
+      121.24442,24.92569 121.24416,24.92586 121.24399,24.92582 121.24169,24.92861 121.23979,24.93023 121.23962,24.92811
+      121.23657,24.92802 121.23564,24.92781 121.23490,24.92831 121.23427,24.92803 121.23383,24.92774 121.23358,24.92739
+      121.23348,24.92689 121.23385,24.92762 121.23427,24.92791 121.23514,24.92829 121.23574,24.92913 121.23594,24.92970
+      121.23599,24.93023 121.23597,24.93126 121.23613,24.93181 121.23644,24.93228 121.23718,24.93293 121.23561,24.93436
+      121.23436,24.93318 121.23352,24.93272 121.23279,24.93263 121.23243,24.93241 121.23201,24.93185 121.23155,24.93162
+      121.23102,24.93143 121.23080,24.93103 121.23033,24.92989 121.22990,24.92949 121.22944,24.92919 121.22863,24.92900
+      121.22742,24.92878 121.22664,24.93052 121.22587,24.93220 121.22480,24.93650 121.22318,24.93994 121.22308,24.94076
+      121.22115,24.94009 121.21716,24.94029 121.21431,24.94035 121.21385,24.94044 121.21099,24.94283 121.20847,24.94491
+      121.20782,24.94421 121.20963,24.94332 121.21034,24.94095 121.20971,24.94332 121.20775,24.94427 121.20673,24.94302
+      121.20573,24.94188 121.20433,24.94291 121.20396,24.94333 121.20368,24.94409 121.20377,24.94478 121.20504,24.94646
+      121.20596,24.94773 121.20404,24.94900 121.20495,24.95011`],
+    ['BCDE', false, `121.25362,24.93015 121.25130,24.92902 121.24581,24.92638 121.24448,24.92578 121.24433,24.92589
+      121.24413,24.92593 121.24398,24.92588 121.24168,24.92866 121.23965,24.93039 121.23701,24.93308 121.23526,24.93472
+      121.23391,24.93564 121.23348,24.93597 121.23146,24.93857 121.23119,24.93903 121.23087,24.93995 121.23011,24.94206
+      121.22998,24.94269 121.22980,24.94401 121.22950,24.94484 121.22884,24.94651 121.22850,24.94689 121.22788,24.94722`],
+    ['CDE', false, `121.22788,24.94722 121.22754,24.94735 121.22506,24.94790 121.22479,24.94820 121.22442,24.94886
+      121.22392,24.94949 121.22292,24.95087 121.22245,24.95182 121.22201,24.95233 121.22146,24.95296 121.22172,24.95328`],
+    ['B', false, `121.22874,24.94665 121.22852,24.94689 121.22826,24.94748 121.22791,24.94811 121.22746,24.94909
+      121.22720,24.94977 121.22705,24.95028 121.22683,24.95098 121.22650,24.95207 121.22599,24.95296 121.22459,24.95239
+      121.22266,24.95163 121.22265,24.95143 121.22273,24.95118 121.22271,24.95097 121.22292,24.95013 121.22305,24.94855
+      121.22297,24.94803 121.22228,24.94604 121.22204,24.94520 121.22202,24.94505 121.22206,24.94479 121.22273,24.94293
+      121.22307,24.94073 121.22140,24.94013 121.22107,24.94009 121.21669,24.94026 121.21445,24.94034 121.21386,24.94048
+      121.21357,24.94065 121.21233,24.94168 121.20841,24.94498 121.20800,24.94542 121.20765,24.94603 121.20665,24.94813
+      121.20659,24.94860 121.20662,24.94948 121.20665,24.95022`],
+    ['C', false, `121.22227,24.95427 121.22200,24.95372 121.22177,24.95324 121.22158,24.95305 121.22049,24.95228
+      121.21924,24.95142 121.21825,24.95073 121.21582,24.95053 121.21306,24.95027 121.21287,24.95018 121.21035,24.94725`],
+    ['D', false, `121.22230,24.95441 121.22173,24.95319 121.22059,24.95235 121.21896,24.95125 121.21831,24.95076
+      121.21693,24.95063 121.21305,24.95031 121.21248,24.95067 121.21129,24.95150 121.21088,24.95174 121.21059,24.95184
+      121.21028,24.95185 121.20927,24.95171 121.20662,24.95138 121.20580,24.95078 121.20520,24.95037 121.20398,24.94897 121.20345,24.94844`],
+    ['E', false, `121.22172,24.95328 121.22261,24.95493 121.22471,24.95418 121.22432,24.95328`],
+    ['E', false, `121.22398,24.95306 121.22368,24.95298 121.22380,24.95326 121.22214,24.95391 121.22267,24.95499
+      121.22081,24.95569 121.21913,24.95505 121.21877,24.95505 121.21768,24.95526 121.21751,24.95498 121.21545,24.95294
+      121.21378,24.95108 121.21054,24.95183 121.21022,24.95183 121.20669,24.95139 121.20541,24.95054 121.20509,24.95449
+      121.20309,24.95440 121.20335,24.94992 121.20354,24.94945 121.20398,24.94893 121.20367,24.94860`],
+    ['A', true, `121.20481,24.94992 121.20455,24.94965 121.20373,24.94862 121.20341,24.94840 121.20326,24.94829
+      121.20316,24.94843 121.20301,24.94839 121.20282,24.94858`],
+    ['B', true, `121.22789,24.94730 121.22810,24.94714 121.22852,24.94689 121.22881,24.94672`],
+    ['B', true, `121.20672,24.94989 121.20662,24.94948 121.20650,24.94947 121.20646,24.94852 121.20648,24.94827
+      121.20663,24.94785 121.20603,24.94775 121.20574,24.94782 121.20581,24.94790 121.20407,24.94905
+      121.20373,24.94862 121.20326,24.94829 121.20316,24.94843 121.20301,24.94839 121.20282,24.94858`],
+    ['CD', true, `121.22209,24.95367 121.22199,24.95371 121.22219,24.95438`],
+    ['C', true, `121.21040,24.94740 121.21113,24.94826 121.21120,24.94825 121.21035,24.94725 121.20892,24.94748
+      121.20818,24.94739 121.20675,24.94735 121.20637,24.94742 121.20574,24.94782 121.20581,24.94790 121.20407,24.94905
+      121.20373,24.94862 121.20326,24.94829 121.20316,24.94843 121.20301,24.94839 121.20282,24.94858`],
+    ['E', true, `121.22416,24.95337 121.22431,24.95331 121.22428,24.95325 121.22407,24.95318 121.22381,24.95326 121.22372,24.95306`],
+    ['DE', true, `121.20341,24.94848 121.20373,24.94873 121.20363,24.94881 121.20316,24.94843 121.20301,24.94839 121.20282,24.94858`]
+  ];
+  const backSegments = [
+    ['A', false, `121.20494,24.95010 121.20398,24.94894 121.20594,24.94771 121.20395,24.94507 121.20375,24.94389
+      121.20446,24.94285 121.20587,24.94176 121.20789,24.94415 121.20973,24.94312 121.21027,24.94092 121.20975,24.94321
+      121.20830,24.94400 121.20877,24.94457 121.21365,24.94046 121.21448,24.94022 121.22079,24.94000 121.22307,24.94065
+      121.22352,24.93909 121.22476,24.93644 121.22589,24.93200 121.22740,24.92863 121.22926,24.92907 121.23032,24.92985
+      121.23107,24.93138 121.23189,24.93181 121.23277,24.93263 121.23436,24.93319 121.23559,24.93427 121.23699,24.93291
+      121.23605,24.93183 121.23589,24.93120 121.23590,24.93006 121.23559,24.92903 121.23506,24.92836 121.23377,24.92764
+      121.23361,24.92692 121.23392,24.92766 121.23502,24.92824 121.23564,24.92780 121.23657,24.92800 121.23968,24.92809
+      121.23975,24.93014 121.24162,24.92857 121.24388,24.92563 121.24403,24.92533 121.24432,24.92535 121.24511,24.92460
+      121.24657,24.92396 121.24675,24.92425 121.25012,24.92533 121.25004,24.92560 121.25170,24.92584 121.25158,24.92645
+      121.25260,24.92663 121.25364,24.92643 121.25606,24.92595 121.25646,24.92742 121.25711,24.92859 121.25604,24.92908 121.25582,24.92867`],
+    ['B', false, `121.20663,24.95186 121.20646,24.94829 121.20712,24.94684 121.20783,24.94544 121.21029,24.94331
+      121.21365,24.94052 121.21400,24.94036 121.21630,24.94017 121.22068,24.94000 121.22140,24.94003 121.22313,24.94060
+      121.22277,24.94284 121.22203,24.94487 121.22212,24.94541 121.22290,24.94768 121.22309,24.94843 121.22300,24.94959
+      121.22496,24.95069 121.22656,24.95194 121.22599,24.95296 121.22496,24.95254 121.22266,24.95163 121.22345,24.95003
+      121.22503,24.94794 121.22838,24.94717`],
+    ['C', false, `121.21076,24.94758 121.21240,24.94950 121.21312,24.95028 121.21823,24.95072 121.21913,24.95135 121.22176,24.95317 121.22211,24.95390`],
+    ['D', false, `121.20345,24.94844 121.20204,24.94743 121.20138,24.94673 121.20190,24.94635 121.20394,24.94502
+      121.20541,24.94696 121.20593,24.94765 121.20640,24.94738 121.20707,24.94729 121.20670,24.94804 121.20658,24.94848
+      121.20672,24.95136 121.20927,24.95167 121.21059,24.95180 121.21127,24.95148 121.21246,24.95065 121.21305,24.95027
+      121.21693,24.95059 121.21833,24.95074 121.21898,24.95123 121.22061,24.95233 121.22157,24.95302 121.22186,24.95335`],
+    ['E', false, `121.20367,24.94861 121.20398,24.94894 121.20354,24.94946 121.20335,24.94993 121.20309,24.95441
+      121.20509,24.95450 121.20541,24.95055 121.20669,24.95140 121.21054,24.95184 121.21378,24.95109 121.21544,24.95296
+      121.21753,24.95494 121.21769,24.95528 121.21878,24.95507 121.21914,24.95507 121.22082,24.95571 121.22259,24.95500
+      121.22468,24.95415 121.22427,24.95326 121.22395,24.95299`],
+    ['E', false, `121.22381,24.95438 121.22340,24.95468 121.22314,24.95477 121.22260,24.95497 121.22227,24.95427`],
+    ['CDE', false, `121.22227,24.95427 121.22200,24.95372 121.22147,24.95296 121.22180,24.95255 121.22247,24.95179
+      121.22343,24.95016 121.22424,24.94911 121.22506,24.94793 121.22697,24.94747 121.22766,24.94730 121.22810,24.94714`],
+    ['BCDE', false, `121.22810,24.94714 121.22852,24.94689 121.22874,24.94665 121.22909,24.94608 121.22949,24.94483
+      121.22972,24.94409 121.23008,24.94204 121.23047,24.94098 121.23116,24.93906 121.23155,24.93842 121.23396,24.93553
+      121.23523,24.93470 121.23714,24.93284 121.23847,24.93149 121.23974,24.93021 121.24165,24.92858 121.24396,24.92578
+      121.24402,24.92539 121.24443,24.92551 121.24462,24.92582 121.25394,24.93035`],
+    ['A', true, `121.20282,24.94858 121.20301,24.94839 121.20316,24.94843 121.20326,24.94829 121.20373,24.94862
+      121.20407,24.94905 121.20394,24.94948 121.20399,24.94972 121.20429,24.95002 121.20461,24.95001 121.20480,24.95004`],
+    ['B', true, `121.20282,24.94858 121.20301,24.94839 121.20316,24.94843 121.20326,24.94829 121.20373,24.94862
+      121.20455,24.94965 121.20541,24.95056 121.20658,24.95134 121.20658,24.95208`],
+    ['C', true, `121.20282,24.94858 121.20301,24.94839 121.20316,24.94843 121.20326,24.94829 121.20373,24.94862
+      121.20407,24.94905 121.20581,24.94790 121.20574,24.94782 121.20637,24.94742 121.20675,24.94735 121.20818,24.94739
+      121.20892,24.94748 121.21049,24.94722 121.21124,24.94812 121.21131,24.94807 121.21063,24.94733`],
+    ['CD', true, `121.22209,24.95367 121.22199,24.95371 121.22219,24.95438`],
+    ['D', true, `121.20282,24.94858 121.20301,24.94839 121.20316,24.94843 121.20363,24.94881 121.20373,24.94873 121.20341,24.94848`],
+    ['E', true, `121.20282,24.94858 121.20301,24.94839 121.20316,24.94843 121.20326,24.94829 121.20338,24.94836`],
+    ['E', true, `121.22372,24.95306 121.22381,24.95326 121.22337,24.95345 121.22378,24.95425`]
+  ];
+
+  const z = 14, world = 256 * 2 ** z, width = 1100, height = 650;
+  function mercator([lon, lat]) {
+    const y = Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360));
+    return [(lon + 180) / 360 * world, (1 - y / Math.PI) / 2 * world];
+  }
+  const [left, top] = mercator([121.1970, 24.9596]);
+  const scale = width / (mercator([121.264, 24.9596])[0] - left);
+  const xy = point => mercator(point).map((n, i) => (n - [left, top][i]) * scale);
+  function el(tag, attrs, parent) {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value);
+    parent.append(node);
+    return node;
+  }
+  function text(parent, label, x, y, cls, anchor = 'start') {
+    const node = el('text', { x, y, class: cls, 'text-anchor': anchor }, parent);
+    node.textContent = label;
+    return node;
+  }
+  const scaleBar = svg.querySelector('#scale');
+  const pixelsPerKm = world * scale / (40075 * Math.cos(24.94 * Math.PI / 180));
+  const scaleLine = el('path', { fill: 'none', stroke: '#324d57', 'stroke-width': 2 }, scaleBar);
+  const scaleLabel = text(scaleBar, '', 0, -7, 'map-note', 'middle');
+
+  const trackNodes = [...segments.map(segment => ['out', ...segment]), ...backSegments.map(segment => ['back', ...segment])].map(([direction, plan, walking, shape]) => {
+    const group = el('g', {}, lines);
+    const points = parse(shape).map(point => xy(point).map(n => n.toFixed(1)).join(',')).join(' ');
+    const attrs = { points, fill: 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' };
+    const border = el('polyline', { ...attrs, stroke: '#fff' }, group);
+    const stroke = el('polyline', attrs, group);
+    return { direction, plan, walking, group, border, stroke };
+  });
+
+  const markers = [];
+  function pin(plan, position, name, subtitle, dx, dy, anchor, other, otherAddress) {
+    const group = el('g', {}, pins);
+    const [x, y] = xy(stations[position]);
+    const color = plan === 'all' ? '#162b36' : colors[plan] || colors.shared;
+    const link = el('a', { href: mapUrl(position), target: '_blank', rel: 'noopener noreferrer', class: 'map-link',
+      'aria-label': `${name}${subtitle ? '，' + subtitle : ''}，開啟地圖` }, group);
+    markers.push({ link, x, y });
+    el('path', { d: `M${x} ${y} L${x + dx} ${y + dy - 4}`, stroke: color, 'stroke-width': 1.2, opacity: .8 }, link);
+    el('circle', { cx: x, cy: y, r: position === 'school' ? 7 : 5.5, fill: position === 'school' ? color : '#fff',
+      stroke: position === 'school' ? '#fff' : color, 'stroke-width': 2.5 }, link);
+    text(link, name, x + dx, y + dy, 'map-label', anchor);
+    if (subtitle) text(link, subtitle, x + dx, y + dy + 17, 'map-note', anchor);
+    if (other) {
+      const [u, v] = xy(stations[other]);
+      const board = el('a', { href: mapUrl(other), target: '_blank', rel: 'noopener noreferrer', class: 'map-link',
+        'aria-label': `${name}轉車上車站，${otherAddress}，開啟地圖` }, group);
+      markers.push({ link: board, x: u, y: v });
+      el('circle', { cx: u, cy: v, r: 4, fill: color, stroke: '#fff', 'stroke-width': 1.5 }, board);
+    }
+    return { plan, position, name, group };
+  }
+  const pinNodes = { out: [
+    pin('A', 'community', '忠貞中正社區', 'L210 上車', -19, 18, 'end'),
+    pin('A', 'market', '忠貞市場', 'L210 也可上車', 23, 4, 'start'),
+    pin('BCDE', 'zhongzhen', '忠貞', '112N 上車', -21, -28, 'end'),
+    pin('A', 'park', '復興親子公園', 'L210 下車', -7, -53, 'end'),
+    pin('B', 'ch1', '健行科技大學', '11 號下車 → 51 號搭 SL A', 27, -23, 'start', 'ch2', '龍岡路二段 51 號'),
+    pin('B', 'junior', '平興國中', 'SL A 下車', 19, -66, 'start'),
+    pin('CD', 'police1', '中壢分局', '623 號附近下車 → 608 號上車', -8, -42, 'middle', 'police2', '延平路 608 號'),
+    pin('C', 'village', '平安新村', '第二段公車下車', 20, -32, 'start'),
+    pin('E', 'terminal1', '中壢客運中壢總站', '下車 → 中和路 225 號搭 5006', 53, -20, 'start', 'terminal2', '中和路 225 號'),
+    pin('DE', 'schoolBus', '復旦中學站', '119／5006 下車', 42, 78, 'start'),
+    pin('all', 'school', '復旦中學', '復旦路二段 122 號', 16, 34, 'start')
+  ], back: [
+    pin('A', 'community', '忠貞中正社區', 'L211 可下車', -19, 18, 'end'),
+    pin('A', 'market', '忠貞市場', 'L211 可下車', 23, 4, 'start'),
+    pin('BCDE', 'zhongzhenBack', '忠貞', '112S 下車', -21, -28, 'end'),
+    pin('A', 'parkBack', '復興親子公園', 'L211 公園旁上車', -7, -53, 'end'),
+    pin('B', 'yuda', '環南育達路口', 'SL B 線上車', 18, -48, 'start'),
+    pin('B', 'chBack', '健行科技大學', '龍岡路二段 10 號同站轉 112S', 27, -23, 'start'),
+    pin('CD', 'police1', '中壢分局', '623 號附近下車 → 608 號搭 112S', -8, -42, 'middle', 'police2', '延平路 608 號'),
+    pin('C', 'villageBack', '平安新村', '往中壢方向上車', 20, -32, 'start'),
+    pin('E', 'terminal2', '中壢總站', '下車 → 復興路 161 號搭 112S', 95, -20, 'start', 'southTerminal', '復興路 161 號'),
+    pin('D', 'schoolBus', '復旦中學站', '119 上車', 42, 78, 'start'),
+    pin('E', 'schoolBusBack', '復旦中學站', '復旦路二段 119 號搭 5006', 42, 124, 'start'),
+    pin('all', 'school', '復旦中學', '回程起點', 16, 34, 'start')
+  ] };
+  const minZoom = .75, maxZoom = 8;
+  const center = { x: width / 2, y: height / 2 };
+  const zoomIn = document.querySelector('#zoom-in');
+  const zoomOut = document.querySelector('#zoom-out');
+  const activeTiles = new Map();
+  let view = { x: 0, y: 0, zoom: 1 };
+  let tileFrame = 0;
+  function drawTiles() {
+    tileFrame = 0;
+    const level = z + Math.round(Math.log2(view.zoom));
+    const tileSize = 256 / 2 ** (level - z);
+    const tileX = x => Math.floor((left + (x - view.x) / view.zoom / scale) / tileSize);
+    const tileY = y => Math.floor((top + (y - view.y) / view.zoom / scale) / tileSize);
+    const visible = new Set();
+    for (let x = tileX(0); x <= tileX(width); x++) {
+      for (let y = tileY(0); y <= tileY(height); y++) {
+        const key = `${level}/${x}/${y}`;
+        visible.add(key);
+        if (!activeTiles.has(key)) {
+          const image = el('image', {
+            x: (x * tileSize - left) * scale, y: (y * tileSize - top) * scale,
+            width: tileSize * scale, height: tileSize * scale, href: `https://tile.openstreetmap.org/${key}.png`
+          }, tiles);
+          activeTiles.set(key, image);
+        }
+      }
+    }
+    for (const [key, image] of activeTiles) {
+      if (!visible.has(key)) {
+        image.remove();
+        activeTiles.delete(key);
+      }
+    }
+  }
+  function renderView() {
+    const { x, y, zoom } = view;
+    content.setAttribute('transform', `translate(${x} ${y}) scale(${zoom})`);
+    for (const { link, x: mx, y: my } of markers) {
+      link.setAttribute('transform', `translate(${mx} ${my}) scale(${1 / zoom}) translate(${-mx} ${-my})`);
+    }
+    for (const { walking, border, stroke } of trackNodes) {
+      border.setAttribute('stroke-width', (walking ? 6 : 9) / zoom);
+      stroke.setAttribute('stroke-width', (walking ? 3.5 : 6) / zoom);
+      if (walking) stroke.setAttribute('stroke-dasharray', `${3 / zoom} ${6 / zoom}`);
+    }
+    const km = zoom >= 7 ? .125 : zoom >= 4 ? .25 : zoom >= 2 ? .5 : 1;
+    const length = pixelsPerKm * zoom * km;
+    scaleLine.setAttribute('d', `M0 -4 V3 H${length} V-4`);
+    scaleLabel.setAttribute('x', length / 2);
+    scaleLabel.textContent = km === 1 ? '1 公里' : `${km * 1000} 公尺`;
+    zoomIn.disabled = zoom >= maxZoom;
+    zoomOut.disabled = zoom <= minZoom;
+    if (!tileFrame) tileFrame = requestAnimationFrame(drawTiles);
+  }
+  function clamp(n, lower, upper) {
+    return Math.max(lower, Math.min(upper, n));
+  }
+  function moveView(zoom, from, to = from) {
+    zoom = clamp(zoom, minZoom, maxZoom);
+    const ratio = zoom / view.zoom;
+    view = {
+      x: clamp(to.x - (from.x - view.x) * ratio, width * (1 - 2 * zoom), width * zoom),
+      y: clamp(to.y - (from.y - view.y) * ratio, height * (1 - 2 * zoom), height * zoom),
+      zoom
+    };
+    renderView();
+  }
+  function resetView() {
+    view = { x: 0, y: 0, zoom: 1 };
+    renderView();
+  }
+  function point(event) {
+    const box = svg.getBoundingClientRect();
+    return { x: (event.clientX - box.left) * width / box.width, y: (event.clientY - box.top) * height / box.height };
+  }
+  const pointers = new Map();
+  let dragged = false;
+  const midpoint = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+  const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  svg.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || pointers.size >= 2) return;
+    if (!pointers.size) dragged = false;
+    pointers.set(event.pointerId, { ...point(event), startX: event.clientX, startY: event.clientY });
+    (event.target.closest('a') || svg).setPointerCapture(event.pointerId);
+  });
+  svg.addEventListener('pointermove', event => {
+    const previous = pointers.get(event.pointerId);
+    if (!previous) return;
+    const next = { ...previous, ...point(event) };
+    pointers.set(event.pointerId, next);
+    if (!dragged && pointers.size === 1 && Math.hypot(event.clientX - next.startX, event.clientY - next.startY) < 5) return;
+    dragged = true;
+    svg.classList.add('dragging');
+    const other = [...pointers.entries()].find(([id]) => id !== event.pointerId)?.[1];
+    if (other) {
+      const before = distance(previous, other);
+      if (before > 0) moveView(view.zoom * distance(next, other) / before, midpoint(previous, other), midpoint(next, other));
+    } else {
+      moveView(view.zoom, previous, next);
+    }
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    svg.addEventListener(type, event => {
+      pointers.delete(event.pointerId);
+      if (!pointers.size) svg.classList.remove('dragging');
+    });
+  }
+  svg.addEventListener('click', event => {
+    if (dragged && event.detail) {
+      event.preventDefault();
+      dragged = false;
+    }
+  }, true);
+  svg.addEventListener('wheel', event => {
+    event.preventDefault();
+    const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? height : 1);
+    moveView(view.zoom * Math.exp(-delta * .002), point(event));
+  }, { passive: false });
+  svg.addEventListener('keydown', event => {
+    if (event.target !== svg || event.ctrlKey || event.metaKey || event.altKey) return;
+    const offsets = { ArrowLeft: [65, 0], ArrowRight: [-65, 0], ArrowUp: [0, 65], ArrowDown: [0, -65] };
+    const offset = offsets[event.key];
+    if (offset) moveView(view.zoom, center, { x: center.x + offset[0], y: center.y + offset[1] });
+    else if (event.key === '+' || event.key === '=') moveView(view.zoom * 1.5, center);
+    else if (event.key === '-') moveView(view.zoom / 1.5, center);
+    else if (event.key === 'Home') resetView();
+    else return;
+    event.preventDefault();
+  });
+  zoomIn.addEventListener('click', () => moveView(view.zoom * 1.5, center));
+  zoomOut.addEventListener('click', () => moveView(view.zoom / 1.5, center));
+  document.querySelector('#reset-map').addEventListener('click', resetView);
+
+  const tripButtons = document.querySelectorAll('[data-trip]');
+  const directionalText = Array.from(document.querySelectorAll('[data-back-text]'), node => [node, node.textContent]);
+  const dialog = document.querySelector('#point-details');
+  let direction = 'out', activePlan = 'all';
+  dialog.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    dialog.close();
+  });
+  for (const [trip, items] of Object.entries(pinNodes)) {
+    for (const { position, group } of items) {
+      const transfer = transferInfo[trip][position];
+      for (const anchor of group.querySelectorAll('a')) {
+        anchor.dataset.point = position;
+        anchor.setAttribute('aria-haspopup', 'dialog');
+        anchor.setAttribute('aria-controls', dialog.id);
+        anchor.setAttribute('aria-label', anchor.getAttribute('aria-label').replace('開啟地圖', transfer ? '查看轉乘資訊' : '查看地點資訊'));
+      }
+    }
+  }
+  function pointLink(parent, label, href) {
+    const link = parent.appendChild(document.createElement('a'));
+    link.textContent = label;
+    link.href = href;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    return link;
+  }
+  function walkingLink(parent, from, to) {
+    const url = new URL('https://www.google.com/maps/dir/');
+    url.search = new URLSearchParams({ api: 1, origin: mapCoords(from), destination: mapCoords(to), travelmode: 'walking' });
+    pointLink(parent, '開啟步行導航', url.href);
+  }
+  svg.addEventListener('click', event => {
+    const anchor = event.target.closest('[data-point]');
+    if (!anchor || event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const position = anchor.dataset.point;
+    const transfer = transferInfo[direction][position];
+    const info = transfer || pointInfo[direction][position];
+    if (!info) return;
+    event.preventDefault();
+    dialog.querySelector('#point-title').textContent = pinNodes[direction].find(pin => pin.position === position).name;
+    dialog.querySelector('#point-direction').textContent = `${direction === 'out' ? '去程' : '回程'}｜${transfer ? '轉乘資訊' : info.kind}`;
+    const facts = dialog.querySelector('#point-facts');
+    facts.replaceChildren();
+    const entries = transfer ? [['下車站位', info.from], ['上車站位', info.to], ['轉乘步行', info.walk]] : [['位置', info.place]];
+    if (!transfer && info.walk) entries.push(['步行', info.walk[0]]);
+    for (const [label, value] of entries) {
+      facts.appendChild(document.createElement('dt')).textContent = label;
+      facts.appendChild(document.createElement('dd')).textContent = value;
+    }
+    const links = dialog.querySelector('#point-links');
+    links.replaceChildren();
+    if (!transfer || position === info.board) {
+      pointLink(links, '查看地圖位置', mapUrl(position));
+      if (!transfer && info.walk) walkingLink(links, ...info.walk.slice(1));
+    } else {
+      pointLink(links, '下車站位置', mapUrl(position));
+      pointLink(links, '上車站位置', mapUrl(info.board));
+      walkingLink(links, position, info.board);
+    }
+    const options = dialog.querySelector('#point-options');
+    options.replaceChildren();
+    let showScheduleNote = false;
+    for (const [plans, title, advice, timetable, routes, walk] of info.options) {
+      if (activePlan !== 'all' && !plans.includes(activePlan)) continue;
+      const block = options.appendChild(document.createElement('section'));
+      block.className = 'transfer-option';
+      block.appendChild(document.createElement('h3')).textContent = title;
+      if (advice) block.appendChild(document.createElement('p')).textContent = advice;
+      const live = block.appendChild(document.createElement('div'));
+      live.className = 'transfer-links';
+      if (routes.length) live.appendChild(document.createElement('span')).textContent = '即時到站：';
+      for (const [label, id] of routes) {
+        pointLink(live, label, routePage(id));
+      }
+      if (walk) walkingLink(live, ...walk);
+      if (timetable) {
+        showScheduleNote = true;
+        const timeList = block.appendChild(document.createElement('ul'));
+        const times = document.querySelectorAll(`tr[data-timetable="${timetable}"]`);
+        if (!times.length) timeList.appendChild(document.createElement('li')).textContent = '班表暫不可用，請查即時到站。';
+        for (const tr of times) {
+          const [, day, first, last, gap] = Array.from(tr.cells, cell => cell.textContent);
+          timeList.appendChild(document.createElement('li')).textContent = first === '無班次' ? `${day}：無班次`
+            : `${day}：首班 ${first.split(' → ')[0]}，末班 ${last.split(' → ')[0]}，平均班距 ${gap}`;
+        }
+      }
+    }
+    dialog.querySelector('#point-schedule-note').hidden = !showScheduleNote;
+    dialog.showModal();
+  });
+  function show(plan) {
+    activePlan = plan;
+    const visible = id => plan === 'all' || id === 'all' || id.includes(plan);
+    for (const { direction: trip, plan: id, group, stroke } of trackNodes) {
+      group.toggleAttribute('hidden', trip !== direction || !visible(id));
+      stroke.setAttribute('stroke', colors[id] || colors[plan] || colors.shared);
+    }
+    for (const [trip, items] of Object.entries(pinNodes)) {
+      for (const { plan: id, group } of items) group.toggleAttribute('hidden', trip !== direction || !visible(id));
+    }
+    for (const card of document.querySelectorAll('[data-plan]')) card.hidden = !visible(card.dataset.plan);
+    for (const button of document.querySelectorAll('[data-filter]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.filter === plan));
+    }
+    document.querySelector('#shared-key').hidden = plan !== 'all';
+  }
+  for (const button of document.querySelectorAll('[data-filter]')) {
+    button.addEventListener('click', () => show(button.dataset.filter));
+  }
+  for (const button of tripButtons) {
+    button.addEventListener('click', () => {
+      if (direction === button.dataset.trip) return;
+      direction = button.dataset.trip;
+      for (const option of tripButtons) option.setAttribute('aria-pressed', String(option === button));
+      for (const node of document.querySelectorAll('[data-direction]')) node.hidden = node.dataset.direction !== direction;
+      for (const [node, label] of directionalText) node.textContent = direction === 'back' ? node.dataset.backText : label;
+      show(activePlan);
+      resetView();
+    });
+  }
+  show('all');
+  resetView();
+})();
+</script>
+<script>
+(() => {
+  // Columns: weekday origin and stop times, then weekend origin times when different.
+  const schedules = {
+    L210: [['0710 0910 1140 1600 1800', '0754 0948 1216 1636 1840', '0756 0949 1217 1637 1841', '0834 1025 1254 1713 1917'],
+      '0910 1110 1340 1540'],
+    '112N': [[
+      '0536 0556 0616 0636 0656 0716 0736 0756 0816 0836 0856 0916 0936 0956 1016 1036 1056 1116 1136 1156 1216 1236 1256 1316 1336 1356 1416 1436 1456 1516 1536 1551 1606 1621 1636 1651 1706 1718 1730 1742 1754 1806 1821 1836 1856 1916 1936 1956 2016 2036 2056 2116 2136 2156 2218',
+      '0558 0619 0638 0703 0727 0744 0803 0823 0845 0902 0923 0946 1001 1023 1047 1102 1123 1145 1202 1224 1246 1302 1322 1344 1402 1422 1445 1503 1525 1546 1604 1622 1634 1652 1708 1728 1743 1754 1803 1817 1827 1839 1857 1907 1926 1945 2005 2025 2042 2104 2124 2144 2201 2217 2240',
+      '0611 0635 0653 0720 0747 0800 0819 0841 0903 0918 0940 1003 1017 1040 1105 1117 1139 1202 1217 1239 1301 1316 1336 1359 1416 1436 1500 1516 1539 1602 1619 1639 1649 1709 1727 1745 1801 1812 1820 1832 1842 1854 1911 1922 1939 1958 2019 2037 2055 2117 2137 2155 2210 2226 2250',
+      '0616 0641 0701 0726 0800 0811 0826 0848 0909 0924 0945 1008 1022 1045 1110 1122 1144 1208 1222 1245 1306 1321 1341 1404 1420 1441 1506 1521 1545 1611 1628 1648 1700 1715 1733 1750 1806 1817 1826 1837 1846 1859 1915 1926 1944 2002 2023 2042 2100 2121 2141 2159 2214 2230 2252',
+      '0619 0644 0705 0730 0803 0814 0829 0851 0912 0927 0947 1011 1025 1048 1114 1125 1146 1210 1225 1247 1309 1324 1344 1406 1423 1443 1508 1524 1548 1614 1630 1652 1703 1719 1736 1753 1810 1820 1829 1840 1850 1902 1918 1929 1946 2004 2026 2044 2102 2124 2143 2201 2216 2232 2254'
+    ],
+      '0546 0616 0646 0716 0736 0756 0816 0836 0856 0916 0936 0956 1016 1036 1056 1116 1136 1156 1216 1236 1256 1316 1336 1356 1416 1436 1456 1516 1536 1556 1616 1636 1651 1706 1718 1730 1742 1754 1806 1821 1836 1856 1916 1936 1956 2016 2036 2056 2116 2146 2218'],
+    SL: [[
+      '0600 0630 0700 0730 0800 0830 0900 0930 1000 1030 1100 1130 1200 1230 1300 1330 1400 1430 1500 1530 1600 1630 1700 1730 1800 1830 1900 2000 2100 2200',
+      '0619 0652 0725 0756 0824 0855 0923 0954 1022 1055 1124 1154 1222 1254 1325 1353 1423 1454 1524 1552 1624 1655 1728 1758 1829 1856 1924 2024 2120 2219',
+      '0641 0714 0752 0818 0843 0913 0943 1013 1042 1114 1144 1213 1242 1314 1345 1412 1442 1514 1545 1613 1645 1718 1750 1818 1850 1915 1942 2042 2139 2235'
+    ]],
+    '119': [['0740 1735', '0741 1736', '0754 1748'], ''],
+    '5006': [['0830 1000 1800', '0830 1000 1800', '0844 1014 1818']],
+    '301': [['1035 1705', '1122 1816', '1129 1824'], ''],
+    '301A': [['0650', '0759', '0806'], ''],
+    '5623': [['0725 0800 1010 1150 1345 1535 1740 2005 2150', '0735 0808 1018 1158 1355 1543 1751 2015 2158',
+      '0743 0812 1024 1205 1401 1551 1759 2021 2204'], '0900 1130 1415 1705 2150'],
+    '5623A': [['0620 0810 0845 0900 0915 1030 1050 1105 1130 1220 1240 1305 1415 1450 1505 1545 1650',
+      '0621 0811 0846 0901 0916 1031 1051 1106 1131 1221 1241 1306 1416 1452 1506 1546 1651',
+      '0628 0817 0853 0907 0923 1038 1058 1113 1138 1228 1248 1313 1423 1459 1513 1553 1700'],
+      '0725 0810 0845 0915 1030 1100 1105 1220 1240 1305 1450 1505 1525 1610 1650 1750 1930 2005'],
+    '5624': [['0650 0735 0755 0830 0945 1050 1255 1350 1435 1720', '0651 0736 0756 0831 0946 1051 1256 1351 1436 1722',
+      '0658 0746 0804 0838 0953 1058 1303 1359 1443 1731'], '0650 0735 0755 0945 1050 1255 1350 1435 1625 1720'],
+    '5651': [['0700 1440 1600', '0701 1441 1601', '0708 1448 1608']],
+    '5651A': [['0855 1040 1210 1800', '0856 1041 1211 1801', '0902 1048 1218 1808']],
+    '5654': [['1020 1045 1100 1230 1405 1530 1610 1640 1800 1900 2120', '1021 1046 1101 1231 1406 1532 1611 1641 1802 1902 2121',
+      '1028 1053 1108 1238 1413 1538 1619 1650 1808 1909 2129']]
+  };
+  const backSchedules = {
+    L211: [['0600 0810 1010 1510 1710', '0612 0829 1024 1524 1730', '0641 0904 1058 1556 1808', '0642 0905 1059 1557 1810'],
+      '0810 1010 1240 1440'],
+    '112S': [[
+      '0550 0615 0630 0645 0700 0715 0730 0745 0800 0820 0825 0840 0900 0920 0940 1000 1020 1040 1100 1130 1200 1220 1240 1300 1330 1400 1430 1500 1530 1600 1620 1640 1700 1720 1740 1800 1830 1900 1930 2000 2040 2130 2200 2230',
+      '0550 0615 0630 0645 0700 0715 0730 0745 0800 0820 0825 0840 0900 0920 0940 1000 1020 1040 1100 1130 1200 1220 1240 1300 1330 1400 1430 1500 1530 1600 1620 1640 1700 1720 1740 1800 1830 1900 1930 2000 2040 2130 2200 2230',
+      '0550 0615 0631 0646 0700 0716 0731 0746 0800 0821 0826 0841 0901 0921 0941 1001 1021 1041 1101 1131 1201 1220 1241 1301 1331 1401 1431 1501 1531 1601 1621 1641 1701 1721 1741 1801 1831 1900 1931 2001 2041 2131 2201 2231',
+      '0552 0619 0634 0650 0705 0722 0737 0751 0806 0827 0831 0846 0906 0924 0944 1006 1026 1045 1106 1136 1206 1226 1246 1306 1337 1406 1437 1506 1537 1607 1626 1648 1707 1728 1749 1808 1839 1907 1936 2005 2044 2134 2204 2234',
+      '0605 0633 0647 0707 0722 0737 0753 0808 0823 0842 0847 0904 0922 0940 0959 1021 1043 1101 1123 1151 1223 1240 1301 1321 1352 1423 1453 1520 1554 1622 1644 1707 1725 1747 1807 1826 1856 1922 1953 2023 2103 2150 2218 2246'
+    ], '0600 0630 0700 0730 0800 0830 0900 0930 1000 1030 1100 1130 1200 1230 1300 1330 1400 1430 1500 1530 1600 1630 1700 1720 1740 1800 1830 1900 1930 2000 2040 2120 2200 2230'],
+    SLB: [[
+      '0615 0645 0715 0745 0815 0845 0915 0945 1015 1045 1115 1145 1215 1245 1315 1345 1415 1445 1515 1545 1615 1645 1715 1745 1815 1845 1915 1945 2030 2130',
+      '0641 0712 0745 0814 0844 0914 0940 1010 1040 1111 1140 1210 1240 1310 1341 1410 1440 1510 1539 1610 1642 1716 1751 1817 1845 1912 1939 2009 2053 2150',
+      '0704 0736 0809 0836 0906 0933 1000 1031 1100 1132 1202 1231 1302 1331 1401 1432 1502 1533 1602 1634 1707 1741 1813 1840 1908 1934 2001 2031 2114 2210'
+    ]],
+    '119': [['0740 1735', '0754 1748', '0813 1807'], ''],
+    '5006': [['0830 1000 1800', '0852 1021 1827', '0909 1036 1846']],
+    '301': [['1220 1750', '1250 1832', '1256 1837'], ''],
+    '301A': [['0605', '0629', '0635'], ''],
+    '5623': [['0650 0910 1100 1240 1440 1600 1635 1910 2100', '0727 0942 1131 1309 1510 1635 1705 1944 2129',
+      '0739 0947 1137 1315 1515 1641 1714 1950 2135'], '0805 1035 1320 1605 2100'],
+    '5623A': [['0540 0605 0720 0750 0805 0825 0915 0940 1000 1015 1035 1130 1150 1215 1320 1400 1415 1500',
+      '0607 0635 0805 0832 0843 0901 0952 1017 1033 1048 1109 1203 1222 1247 1353 1431 1448 1533',
+      '0613 0641 0813 0839 0849 0907 0958 1022 1039 1054 1116 1209 1228 1252 1358 1438 1454 1539',
+    ], '0605 0625 0750 0825 0915 0940 1010 1015 1130 1150 1215 1400 1415 1435 1520 1530 1700 1910'],
+    '5624': [['0615 0625 0830 0930 0950 1230 1320 1445 1530 1600', '0714 0730 0935 1028 1046 1325 1417 1537 1631 1658',
+      '0724 0742 0941 1034 1052 1331 1424 1544 1637 1705'], '0615 0625 0830 0930 0950 1230 1320 1445 1530 1600 1800'],
+    '5651': [['1400 1515 1700', '1425 1540 1736', '1430 1547 1743']],
+    '5651A': [['0615 0755 0945 1125', '0645 0833 1018 1158', '0651 0838 1023 1202']],
+    '5654': [['0645 0935 1125 1150 1300 1425 1510 1635 1740 2010', '0746 1030 1212 1235 1348 1512 1557 1736 1843 2058',
+      '0756 1035 1218 1241 1353 1518 1603 1745 1848 2103']]
+  };
+  const connecting = ['301', '301A', '5623', '5623A', '5624', '5651', '5651A', '5654'];
+  const walk = { A: 5, B: 11, C: 17, D: 3, E: 3 };
+  const schoolToStop = { A: 5, B: 9, C: 16, D: 3, E: 2 };
+  const minTransfer = 5;
+  const minutes = value => Number(value.slice(0, 2)) * 60 + Number(value.slice(-2));
+  const list = value => value === '' ? [] : value.split(' ').map(minutes);
+  const clock = time => `${String(Math.floor(time / 60)).padStart(2, '0')}:${String(time % 60).padStart(2, '0')}`;
+  const arrival = (time, plan) => `約 ${clock(time + walk[plan])}`;
+
+  function trips([[origin, ...stops], weekendOrigin = origin], weekend) {
+    const base = list(origin);
+    const columns = stops.map(list);
+    const run = list(weekend ? weekendOrigin : origin);
+    return run.map(start => {
+      // Weekend origin times use offsets from the closest weekday departure.
+      const i = base.reduce((best, value, j) => Math.abs(value - start) < Math.abs(base[best] - start) ? j : best, 0);
+      return columns.map(times => start + times[i] - base[i]);
+    }).sort((a, b) => a[0] - b[0]);
+  }
+  function transfer(rides, arrived) {
+    return rides.reduce((best, ride) => {
+      if (ride.depart < arrived + minTransfer) return best;
+      return !best || ride.end < best.end ? ride : best;
+    }, null);
+  }
+  function joined(first, second, transferStop) {
+    return first.flatMap(trip => {
+      const next = transfer(second, trip[transferStop]);
+      return next ? [{ depart: trip[0], end: next.end }] : [];
+    });
+  }
+  function matched(first, second, transferStop) {
+    return second.flatMap(({ depart, end }) => {
+      const trip = first.findLast(candidate => candidate[transferStop] + minTransfer <= depart);
+      return trip ? [{ depart: trip[0], end }] : [];
+    });
+  }
+  function summary(rides, endTime) {
+    if (!rides.length) return ['無班次', '無班次', '—'];
+    const first = rides[0];
+    const last = rides[rides.length - 1];
+    const times = new Set(rides.map(ride => ride.depart));
+    const gap = times.size > 1 ? `約 ${Math.round((last.depart - first.depart) / (times.size - 1))} 分鐘` : '—';
+    return [endTime(first), endTime(last), gap];
+  }
+  function row(id, label, day, plan, values, timetable, averageTime) {
+    const tr = document.querySelector(`#rows-${id}`).insertRow();
+    tr.dataset.plan = plan;
+    if (timetable) tr.dataset.timetable = timetable;
+    tr.style.setProperty('--plan', `var(--${plan.length === 1 ? plan.toLowerCase() : 'shared'})`);
+    const heading = tr.appendChild(document.createElement('th'));
+    heading.scope = 'row';
+    heading.textContent = label;
+    if (Number.isFinite(averageTime)) {
+      const total = heading.appendChild(document.createElement('small'));
+      total.className = 'plan-total';
+      total.textContent = `總時間約 ${Math.round(averageTime)} 分鐘`;
+    }
+    for (const value of [day, ...values]) {
+      const cell = tr.insertCell();
+      if (id === 'back-plans' && value.includes(' → ')) {
+        const [depart, arrive] = value.split(' → ');
+        const divider = document.createElement('span');
+        const estimate = document.createElement('span');
+        divider.className = 'time-divider';
+        divider.textContent = ' → ';
+        estimate.className = 'arrival-time';
+        estimate.textContent = arrive;
+        cell.append(depart, divider, estimate);
+      } else {
+        cell.textContent = value;
+      }
+    }
+  }
+  function rankPlans(id, plans, day, walking, arrivalLabel) {
+    const ranked = plans.map(([label, plan, rides, timetable]) => {
+      const average = rides.length
+        ? rides.reduce((sum, { depart, end }) => sum + end - depart, 0) / rides.length + walking[plan]
+        : Infinity;
+      return { label, plan, rides, timetable, average };
+    }).sort((a, b) => a.average - b.average);
+    for (const { label, plan, rides, timetable, average } of ranked) {
+      const times = summary(rides, ({ depart, end }) => `${clock(depart)} → ${arrivalLabel(end, plan)}`);
+      row(id, label, day, plan, times, timetable, average);
+    }
+  }
+  const ride = ([depart, end]) => ({ depart, end });
+  for (const [weekend, day] of [[false, '平日'], [true, '週末（推估）']]) {
+    const direct = trips(schedules.L210, weekend);
+    const first = trips(schedules['112N'], weekend);
+    const sl = trips(schedules.SL, weekend).map(ride);
+    const local = trips(schedules['119'], weekend).map(ride);
+    const terminal = trips(schedules['5006'], weekend).map(ride);
+    const police = connecting.flatMap(route => trips(schedules[route], weekend).map(ride))
+      .sort((a, b) => a.depart - b.depart || a.end - b.end);
+    const plans = [
+      ['A · L210 直達／忠貞中正社區', 'A', direct.map(([depart, , end]) => ({ depart, end })), 'l210-community'],
+      ['A · L210 直達／忠貞市場', 'A', direct.map(([, depart, end]) => ({ depart, end })), 'l210-market'],
+      ['B · 健行科大轉 SL A 線／忠貞', 'B', joined(first, sl, 1)],
+      ['C · 中壢分局多線接駁／忠貞', 'C', joined(first, police, 2)],
+      ['D · 中壢分局轉 119／忠貞', 'D', matched(first, local, 2)],
+      ['E · 中壢總站轉 5006／忠貞', 'E', matched(first, terminal, 3)]
+    ];
+    rankPlans('plans', plans, day, walk, arrival);
+    const legs = [
+      ['112N／忠貞', 'BCDE', first.map(([depart]) => ({ depart })), '112n-out'],
+      ['SL 南環 A 線／健行科大（龍岡路二段 51 號）', 'B', sl, 'sl-a'],
+      ['八線合計／中壢分局', 'C', police, 'police-out'],
+      ['119／中壢分局（延平路 608 號）', 'D', local, '119-out'],
+      ['5006／中壢總站（中和路 225 號）', 'E', terminal, '5006-out']
+    ];
+    for (const [label, plan, rides, timetable] of legs) {
+      row('legs', label, day, plan, summary(rides, ({ depart }) => clock(depart)), timetable);
+    }
+
+    const back = route => trips(backSchedules[route], weekend);
+    const l211 = back('L211');
+    const slb = back('SLB');
+    const village = connecting.flatMap(back)
+      .sort((a, b) => a[0] - b[0] || a[1] - b[1])
+      .filter(([depart], i, all) => i === 0 || depart !== all[i - 1][0]);
+    const nearSchool119 = back('119'), nearSchool5006 = back('5006');
+    const south = back('112S');
+    const southFrom = stop => south.map(times => ({ depart: times[stop], end: times[3] }));
+    const fromTerminal = southFrom(0), fromPolice = southFrom(1), fromUniversity = southFrom(2);
+    const backPlans = [
+      ['A · L211／復興親子公園 → 忠貞中正社區', 'A', l211.map(ride), 'l211-park'],
+      ['A · L211／復興親子公園 → 忠貞市場', 'A', l211.map(([depart, , end]) => ({ depart, end }))],
+      ['B · SL B 線轉 112S／環南育達路口', 'B', joined(slb, fromUniversity, 1)],
+      ['C · 多線接駁轉 112S／平安新村', 'C', joined(village, fromPolice, 1)],
+      ['D · 119 轉 112S／復旦中學站', 'D', joined(nearSchool119, fromPolice, 1)],
+      ['E · 5006 轉 112S／復旦中學站', 'E', joined(nearSchool5006, fromTerminal, 1)]
+    ];
+    rankPlans('back-plans', backPlans, day, schoolToStop, end => `約 ${clock(end)}`);
+    const backLegs = [
+      ['SL B 線／環南育達路口', 'B', slb.map(ride), 'sl-b'],
+      ['八線合計／平安新村', 'C', village.map(ride), 'village-back'],
+      ['119／復旦中學站（往聯新後返回中壢）', 'D', nearSchool119.map(ride), '119-back'],
+      ['5006／復旦中學站（復旦路二段 119 號）', 'E', nearSchool5006.map(ride), '5006-back'],
+      ['112S／健行科技大學（龍岡路二段 10 號）', 'B', fromUniversity, 'university-back'],
+      ['112S／中壢分局（延平路 608 號）', 'CD', fromPolice, 'police-back'],
+      ['112S／中壢公車站（復興路 161 號）', 'E', fromTerminal, 'terminal-back']
+    ];
+    for (const [label, plan, rides, timetable] of backLegs) {
+      row('back-legs', label, day, plan, summary(rides, ({ depart }) => clock(depart)), timetable);
+    }
+  }
+})();
+</script>
+</body>
+</html>
