@@ -11,19 +11,20 @@
   main { max-width: 1240px; margin: auto; padding: 24px; }
   header p { margin: 0 0 3px; color: var(--dim); }
   h1 { margin: 0 0 4px; font-size: clamp(1.45rem, 4vw, 2.4rem); line-height: 1.2; }
-  .filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 10px; }
-  .direction-controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .map-selectors { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 12px 0 8px; }
+  .map-selectors label { display: flex; align-items: center; gap: 6px; max-width: 100%; }
+  .map-selectors select { min-width: 0; padding: 5px 8px; border: 1px solid #81959d; border-radius: 6px; background: #fff; color: var(--ink); font: inherit; }
   button { border: 1px solid #81959d; border-radius: 6px; background: #fff; color: var(--ink); font: inherit; padding: 6px 12px; cursor: pointer; }
   button[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
-  button:focus-visible, a:focus-visible { outline: 3px solid #327d9f; outline-offset: 3px; }
-  .map-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
-  .map-tools button { min-width: 36px; }
-  .map-tools button:disabled { opacity: .55; cursor: default; }
-  .map-tools .detail { margin-left: 6px; }
+  button:focus-visible, select:focus-visible, a:focus-visible { outline: 3px solid #327d9f; outline-offset: 3px; }
+  .map-tools { position: absolute; top: 8px; right: 8px; z-index: 1; display: flex; gap: 4px; }
+  .map-tools button { min-width: 36px; padding-inline: 8px; }
+  .map-tools button:disabled { color: var(--dim); background: #e8efec; cursor: default; }
   .map { position: relative; border: 1px solid #a9bdc1; border-radius: 10px; overflow: hidden; background: #e8efec; }
+  #fullscreen-map { position: absolute; top: 8px; left: 8px; z-index: 1; }
   #map { display: block; width: 100%; height: auto; aspect-ratio: 1100 / 650; touch-action: none; cursor: grab; user-select: none; }
   #map-panel.is-fullscreen { display: flex; flex-direction: column; width: 100%; height: 100%; background: #f2f6f5; }
-  #map-panel.is-fullscreen .map-tools { flex: none; margin: 0; padding: 8px; }
+  #map-panel.is-fullscreen .map-selectors { flex: none; margin: 0; padding: 8px; }
   #map-panel.is-fullscreen .map { flex: 1; min-height: 0; border: 0; border-radius: 0; }
   #map-panel.is-fullscreen #map { height: 100%; }
   #map-panel.fullscreen-fallback { position: fixed; inset: 0; z-index: 10; }
@@ -98,41 +99,47 @@
     <h1 data-back-text="復旦中學 → 忠貞">忠貞 → 復旦中學</h1>
     <p><a href="#timetables">首末班與班距</a></p>
   </header>
-  <div class="direction-controls" role="group" aria-label="搭乘方向">
-    <button type="button" data-trip="out" aria-pressed="true">去程｜到復旦</button>
-    <button type="button" data-trip="back" aria-pressed="false">回程｜回忠貞</button>
-  </div>
-  <div class="filters" role="group" aria-label="顯示方案">
-    <button type="button" data-filter="all" aria-pressed="true">全部方案</button>
-    <button type="button" data-filter="A" data-back-text="A · L211 直達" aria-pressed="false">A · L210 直達</button>
-    <button type="button" data-filter="B" data-back-text="B · SL B 線轉 112S" aria-pressed="false">B · 健行科大轉 SL A 線</button>
-    <button type="button" data-filter="C" data-back-text="C · 平安新村多線接駁" aria-pressed="false">C · 中壢分局多線接駁</button>
-    <button type="button" data-filter="D" data-back-text="D · 復旦中學站搭 119" aria-pressed="false">D · 中壢分局轉 119</button>
-    <button type="button" data-filter="E" data-back-text="E · 復旦中學站搭 5006" aria-pressed="false">E · 中壢總站轉 5006</button>
-  </div>
   <div id="map-panel">
-  <div class="map-tools" role="group" aria-label="地圖操作">
-    <button type="button" id="zoom-in" aria-label="放大地圖" aria-controls="map">＋</button>
-    <button type="button" id="zoom-out" aria-label="縮小地圖" aria-controls="map">−</button>
-    <button type="button" id="reset-map" aria-controls="map">重設視角</button>
-    <button type="button" id="fullscreen-map" aria-pressed="false" aria-controls="map" hidden>全畫面</button>
-    <span id="map-help" class="detail">拖曳移動 · 滾輪或雙指縮放</span>
+  <div class="map-selectors">
+    <label>搭乘方向
+      <select id="trip-select" aria-controls="map">
+        <option value="out">去程｜到復旦</option>
+        <option value="back">回程｜回忠貞</option>
+      </select>
+    </label>
+    <label>顯示方案
+      <select id="plan-select" aria-controls="map">
+        <option value="all">全部方案</option>
+        <option value="A" data-back-text="A · L211 直達">A · L210 直達</option>
+        <option value="B" data-back-text="B · SL B 線轉 112S">B · 健行科大轉 SL A 線</option>
+        <option value="C" data-back-text="C · 平安新村多線接駁">C · 中壢分局多線接駁</option>
+        <option value="D" data-back-text="D · 復旦中學站搭 119">D · 中壢分局轉 119</option>
+        <option value="E" data-back-text="E · 復旦中學站搭 5006">E · 中壢總站轉 5006</option>
+      </select>
+    </label>
   </div>
   <div class="map">
+    <button type="button" id="fullscreen-map" aria-pressed="false" aria-controls="map" hidden>全畫面</button>
+    <div class="map-tools" role="group" aria-label="地圖操作">
+      <button type="button" id="zoom-in" aria-label="放大地圖" aria-controls="map">＋</button>
+      <button type="button" id="zoom-out" aria-label="縮小地圖" aria-controls="map">−</button>
+      <button type="button" id="reset-map" aria-label="重設視角" aria-controls="map">重設</button>
+    </div>
     <svg id="map" viewBox="0 0 1100 650" tabindex="0" role="group" aria-labelledby="map-title" aria-describedby="map-help">
       <title id="map-title" data-back-text="五個回程公車方案、公共站牌及步行路段">五個去程公車方案、公共站牌及步行路段</title>
+      <desc id="map-help">拖曳移動 · 滾輪或雙指縮放</desc>
       <rect id="map-background" width="1100" height="650" fill="#e8efec"/>
       <g id="map-content">
         <g id="tiles" opacity=".68" aria-hidden="true"></g>
         <g id="lines" aria-hidden="true"></g>
         <g id="pins"></g>
       </g>
-      <g transform="translate(35 31)" aria-hidden="true">
+      <g id="map-north" transform="translate(1060 587)" aria-hidden="true">
         <path d="M0 24 7 5 14 24 7 20Z" fill="#324d57"/>
         <text x="7" y="0" class="map-note" text-anchor="middle">北</text>
       </g>
       <a href="https://www.openstreetmap.org/copyright">
-        <text id="map-credit" x="1080" y="28" class="map-note" text-anchor="end">© OpenStreetMap contributors</text>
+        <text id="map-credit" x="550" y="638" class="map-note" text-anchor="middle">© OpenStreetMap contributors</text>
       </a>
       <g id="scale" transform="translate(31 608)" aria-hidden="true"></g>
     </svg>
@@ -584,6 +591,7 @@
   const fullscreenButton = document.querySelector('#fullscreen-map');
   const mapBackground = svg.querySelector('#map-background');
   const mapCredit = svg.querySelector('#map-credit');
+  const mapNorth = svg.querySelector('#map-north');
   const activeTiles = new Map();
   let view = { x: 0, y: 0, zoom: 1 };
   let tileFrame = 0;
@@ -667,7 +675,9 @@
     svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
     mapBackground.setAttribute('width', width);
     mapBackground.setAttribute('height', height);
-    mapCredit.setAttribute('x', width - 20);
+    mapCredit.setAttribute('x', width / 2);
+    mapCredit.setAttribute('y', height - 12);
+    mapNorth.setAttribute('transform', `translate(${width - 40} ${height - 63})`);
     scaleBar.setAttribute('transform', `translate(31 ${height - 42})`);
     renderView();
   }
@@ -773,7 +783,8 @@
   zoomOut.addEventListener('click', () => moveView(view.zoom / 1.5, center));
   document.querySelector('#reset-map').addEventListener('click', resetView);
 
-  const tripButtons = document.querySelectorAll('[data-trip]');
+  const tripSelect = document.querySelector('#trip-select');
+  const planSelect = document.querySelector('#plan-select');
   const directionalText = Array.from(document.querySelectorAll('[data-back-text]'), node => [node, node.textContent]);
   const dialog = document.querySelector('#point-details');
   let direction = 'out', activePlan = 'all';
@@ -876,26 +887,18 @@
       for (const { plan: id, group } of items) group.toggleAttribute('hidden', trip !== direction || !visible(id));
     }
     for (const card of document.querySelectorAll('[data-plan]')) card.hidden = !visible(card.dataset.plan);
-    for (const button of document.querySelectorAll('[data-filter]')) {
-      button.setAttribute('aria-pressed', String(button.dataset.filter === plan));
-    }
     document.querySelector('#shared-key').hidden = plan !== 'all';
   }
-  for (const button of document.querySelectorAll('[data-filter]')) {
-    button.addEventListener('click', () => show(button.dataset.filter));
+  function changeDirection() {
+    direction = tripSelect.value;
+    for (const node of document.querySelectorAll('[data-direction]')) node.hidden = node.dataset.direction !== direction;
+    for (const [node, label] of directionalText) node.textContent = direction === 'back' ? node.dataset.backText : label;
+    show(planSelect.value);
+    resetView();
   }
-  for (const button of tripButtons) {
-    button.addEventListener('click', () => {
-      if (direction === button.dataset.trip) return;
-      direction = button.dataset.trip;
-      for (const option of tripButtons) option.setAttribute('aria-pressed', String(option === button));
-      for (const node of document.querySelectorAll('[data-direction]')) node.hidden = node.dataset.direction !== direction;
-      for (const [node, label] of directionalText) node.textContent = direction === 'back' ? node.dataset.backText : label;
-      show(activePlan);
-      resetView();
-    });
-  }
-  show('all');
+  planSelect.addEventListener('change', () => show(planSelect.value));
+  tripSelect.addEventListener('change', changeDirection);
+  changeDirection();
   resetView();
 })();
 </script>
